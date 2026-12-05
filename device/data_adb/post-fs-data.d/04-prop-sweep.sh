@@ -58,8 +58,20 @@ RP=/data/adb/ksu/bin/resetprop
   $RP -n ro.boot.hardware.vulkan   "$DEVICE"
   $RP -n ro.hardware.vulkan        "$DEVICE"
   $RP -n ro.hardware.audio.primary cs35l45
+  $RP -n ro.hardware.power         "$DEVICE"
+  $RP -n ro.soc.model              "Tensor G4"
+  $RP -n ro.soc.manufacturer       "Google"
+  $RP -n ro.product.board          "$DEVICE"
   $RP -n ro.boot.hardware          "$DEVICE"
   $RP -n ro.hardware               "$DEVICE"
+
+  # Replace any EMULATOR* serialno that may have been set late by qemu-props
+  case "$($RP ro.serialno 2>/dev/null)" in
+    EMULATOR*) $RP -n ro.serialno "39AD8C54833087EA" ;;
+  esac
+  case "$($RP ro.boot.serialno 2>/dev/null)" in
+    EMULATOR*) $RP -n ro.boot.serialno "39AD8C54833087EA" ;;
+  esac
 
   # 6) Final accounting
   echo "remaining ranchu  occurrences: $(getprop 2>/dev/null | grep -c ranchu)"

@@ -50,11 +50,20 @@ PIX_SDK=32
   done
 
   $RP -n ro.build.product       "$PIX_PROD"
+  $RP -n ro.build.flavor        "${PIX_PROD}-user"
+  $RP -n ro.build.description   "${PIX_PROD}-user $PIX_REL $PIX_ID $PIX_INC release-keys"
   $RP -n ro.build.id            "$PIX_ID"
   $RP -n ro.build.version.incremental "$PIX_INC"
   $RP -n ro.build.version.security_patch "$PIX_PATCH"
   $RP -n ro.build.tags          "release-keys"
   $RP -n ro.build.type          "user"
+
+  # Serial & boot device (replace EMULATOR* / pci0000:00/*)
+  $RP -n ro.serialno            "39AD8C54833087EA"
+  $RP -n ro.boot.serialno       "39AD8C54833087EA"
+  $RP -n ro.boot.boot_devices   "14700000.ufs"
+  $RP -n -d ro.vendor.uwb.dev 2>/dev/null
+  $RP -n -d ro.boot.logcat 2>/dev/null
 
   # Vendor build
   $RP -n ro.vendor.build.security_patch "$PIX_PATCH"

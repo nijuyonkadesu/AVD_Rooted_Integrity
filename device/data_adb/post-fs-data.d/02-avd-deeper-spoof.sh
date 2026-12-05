@@ -45,8 +45,18 @@ FAKE_DIR=/data/adb/avd-fake
     echo "redirect /proc/cmdline"
   fi
 
-  # Hide ONLY qemu-named devnodes. Not goldfish_* (system services need those).
-  for node in /dev/qemu_pipe /dev/qemu_trace; do
+  # Hide ONLY qemu-named devnodes and safe x86 DMI / qemu sysfs traces.
+  # Not /dev/goldfish_* globally (system services like mapper.ranchu need those).
+  for node in \
+      /dev/qemu_pipe \
+      /dev/qemu_trace \
+      /sys/qemu_trace \
+      /sys/devices/virtual/dmi/id/sys_vendor \
+      /sys/devices/virtual/dmi/id/bios_vendor \
+      /sys/devices/virtual/dmi/id/board_vendor \
+      /sys/devices/virtual/dmi/id/product_name \
+      /sys/devices/virtual/dmi/id/chassis_vendor
+  do
     if [ -e "$node" ]; then
       $SUSFS add_sus_path "$node" 2>&1
       echo "sus_path $node"
@@ -62,6 +72,8 @@ FAKE_DIR=/data/adb/avd-fake
       /data/adb/modules/playintegrityfix/zygisk/x86_64.so \
       /data/adb/modules/zygisk_vector/zygisk/arm64-v8a.so \
       /data/adb/modules/zygisk_vector/zygisk/x86_64.so \
+      /data/adb/modules/avd_cloak_zygisk/zygisk/arm64-v8a.so \
+      /data/adb/modules/avd_cloak_zygisk/zygisk/x86_64.so \
       /data/adb/modules/rezygisk/lib64/libzygisk.so \
       /data/adb/modules/tricky_store/libTEESimulator.so
   do

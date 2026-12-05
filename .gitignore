@@ -26,6 +26,9 @@ Image.gz
 *.apk
 *.so
 *.dex
+cloak/**/.build/
+cloak/**/.debug.keystore
+cloak/**/out/
 
 # ============================================================================
 # Host / OS / editor cruft

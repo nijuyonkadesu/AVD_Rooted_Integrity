@@ -97,9 +97,15 @@ pif() { sed -n "s/^$1=//p" "$PIF" 2>/dev/null | head -n1; }
       -e "s|^(ro\.product\.vendor\.model=).*|\1$MODEL|" \
       -e "s|^(ro\.product\.vendor\.name=).*|\1$PRODUCT|" \
       -e "s|^(ro\.vendor\.build\.fingerprint=).*|\1$FP|" \
+      -e "s|^(ro\.product\.board=).*|\1$DEVICE|" \
+      -e "s|^(ro\.soc\.manufacturer=).*|\1Google|" \
+      -e "s|^(ro\.soc\.model=).*|\1Tensor G4|" \
+      -e "s|^(ro\.hardware\.power=).*|\1$DEVICE|" \
+      -e "/^ro\.vendor\.uwb\.dev=/d" \
       -e "s|^(ro\.boot\.qemu=).*|\10|" \
       -e "s|^(ro\.kernel\.qemu=).*|\10|" \
       /vendor/build.prop > "$FAKE/vendor_build.prop.new" 2>/dev/null
+      # Note: ro.hardware.gralloc is intentionally left untouched so mapper/gralloc HALs still load.
     # sanity: must still contain the identity line we need; else keep fallback
     if grep -q "^ro.product.vendor.device=$DEVICE" "$FAKE/vendor_build.prop.new"; then
       mv "$FAKE/vendor_build.prop.new" "$FAKE/vendor_build.prop"
@@ -120,6 +126,7 @@ pif() { sed -n "s/^$1=//p" "$PIF" 2>/dev/null | head -n1; }
       -e "s|^(ro\.product\.odm\.manufacturer=).*|\1$MANUF|" \
       -e "s|^(ro\.product\.odm\.model=).*|\1$MODEL|" \
       -e "s|^(ro\.product\.odm\.name=).*|\1$PRODUCT|" \
+      -e "s|^(ro\.odm\.build\.fingerprint=).*|\1$FP|" \
       /vendor/odm/etc/build.prop > "$FAKE/odm_build.prop.new" 2>/dev/null
     if [ -s "$FAKE/odm_build.prop.new" ]; then
       mv "$FAKE/odm_build.prop.new" "$FAKE/odm_build.prop"
@@ -143,6 +150,7 @@ pif() { sed -n "s/^$1=//p" "$PIF" 2>/dev/null | head -n1; }
     sed -E \
       -e "s/androidboot\.hardware=[A-Za-z0-9_]+/androidboot.hardware=$DEVICE/g" \
       -e "s/androidboot\.bootloader=[A-Za-z0-9._-]+/androidboot.bootloader=${DEVICE}-1.0-13344233/g" \
+      -e "s/androidboot\.serialno=[A-Za-z0-9_-]+/androidboot.serialno=39AD8C54833087EA/g" \
       "$SC" > "$SC.new" 2>/dev/null
     if grep -q "androidboot.hardware=$DEVICE" "$SC.new"; then
       mv "$SC.new" "$SC"; echo "aligned spoofed_cmdline to $DEVICE"

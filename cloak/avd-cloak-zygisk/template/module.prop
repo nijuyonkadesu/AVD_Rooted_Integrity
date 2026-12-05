@@ -1,0 +1,6 @@
+id=avd_cloak_zygisk
+name=AVD Cloak (Zygisk Native)
+version=v1.0.0
+versionCode=100
+author=local
+description=Native PLT/GOT and JNI property cloaking for ranchu/goldfish/qemu traces on scoped user apps.
