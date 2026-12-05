@@ -24,9 +24,13 @@ FAKE_DIR=/data/adb/avd-fake
     exit 0
   fi
 
-  if [ -f "$FAKE_DIR/cpuinfo" ]; then
+  ARCH=$(uname -m 2>/dev/null)
+
+  if [ "$ARCH" != "x86_64" ] && [ -f "$FAKE_DIR/cpuinfo" ]; then
     $SUSFS add_open_redirect /proc/cpuinfo "$FAKE_DIR/cpuinfo" 2>&1
     echo "redirect /proc/cpuinfo"
+  elif [ "$ARCH" = "x86_64" ]; then
+    echo "skip /proc/cpuinfo redirect on x86_64 (kernel proc.c spoof active)"
   fi
   if [ -f "$FAKE_DIR/version" ]; then
     $SUSFS add_open_redirect /proc/version "$FAKE_DIR/version" 2>&1
@@ -55,7 +59,9 @@ FAKE_DIR=/data/adb/avd-fake
   # their own memory map -- that's a direct Play Integrity failure.
   for so in \
       /data/adb/modules/playintegrityfix/zygisk/arm64-v8a.so \
+      /data/adb/modules/playintegrityfix/zygisk/x86_64.so \
       /data/adb/modules/zygisk_vector/zygisk/arm64-v8a.so \
+      /data/adb/modules/zygisk_vector/zygisk/x86_64.so \
       /data/adb/modules/rezygisk/lib64/libzygisk.so \
       /data/adb/modules/tricky_store/libTEESimulator.so
   do

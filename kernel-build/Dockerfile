@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         kmod cpio rsync \
         python3 python3-pip \
         device-tree-compiler \
-        zstd lz4 \
+        zstd lz4 dwarves \
         ccache \
         clang lld llvm llvm-dev \
         gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \

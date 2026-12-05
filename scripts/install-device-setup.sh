@@ -84,6 +84,12 @@ adb shell "su -c '
   # SUSFS + TrickyStore config (do not clobber the keybox via the wildcard).
   mkdir -p /data/adb/susfs4ksu /data/adb/tricky_store
   cp -f  $STAGE/susfs4ksu/*        /data/adb/susfs4ksu/
+  # On x86_64, keep the kernel proc.c anti-QEMU /proc/cpuinfo spoof instead of
+  # redirecting /proc/cpuinfo to the static ARM64 dump.
+  if [ \"\$(uname -m)\" = \"x86_64\" ] && [ -f /data/adb/susfs4ksu/sus_open_redirect.txt ]; then
+    grep -v \"^/proc/cpuinfo \" /data/adb/susfs4ksu/sus_open_redirect.txt > /data/adb/susfs4ksu/sus_open_redirect.txt.tmp \
+      && mv /data/adb/susfs4ksu/sus_open_redirect.txt.tmp /data/adb/susfs4ksu/sus_open_redirect.txt
+  fi
   cp -f  $STAGE/tricky_store/target.txt         /data/adb/tricky_store/
   cp -f  $STAGE/tricky_store/security_patch.txt /data/adb/tricky_store/
 

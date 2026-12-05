@@ -88,6 +88,12 @@ CONFIG_DEFAULT_HOSTNAME="localhost"
 EOF
 make -j "${JOBS}" olddefconfig
 
+if ! grep -q '^CONFIG_DEBUG_INFO_BTF_MODULES=y' .config; then
+    echo "ERROR: CONFIG_DEBUG_INFO_BTF_MODULES=y missing (is 'pahole' from 'dwarves' installed?)." >&2
+    echo "Without it, sizeof(struct module) shrinks (1344 vs 1408) and AVD prebuilt .ko modules fail to load." >&2
+    exit 1
+fi
+
 echo "==> Build (${ARCH}, parallel jobs=${JOBS})"
 time make -j "${JOBS}" "${IMAGE_TARGETS[@]}"
 

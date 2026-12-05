@@ -22,7 +22,7 @@ TRIGGER=0
 pass(){ printf '  \033[32m✓\033[0m %s\n' "$*"; }
 fail(){ printf '  \033[31m✗\033[0m %s\n' "$*"; FAILED=1; }
 note(){ printf '    %s\n' "$*"; }
-sh(){ $ADB shell "su -c \"$1\"" 2>/dev/null | tr -d '\r'; }
+sh(){ $ADB shell "su -c \"$1\"" </dev/null 2>/dev/null | tr -d '\r'; }
 FAILED=0
 
 # The EXPECTED device comes from the active profile (single source of truth),
@@ -47,7 +47,13 @@ vb=$(sh 'grep "^ro.product.vendor.device" /vendor/build.prop')
 echo "$vb" | grep -q "$WANT" && pass "/vendor/build.prop bind-mounted ($WANT)" || fail "/vendor/build.prop not spoofed: $vb"
 
 echo "== /proc + devicetree clean =="
-[ "$(sh 'grep -m1 implementer /proc/cpuinfo' | grep -o '0x41')" = "0x41" ] && pass "cpuinfo implementer 0x41" || fail "cpuinfo implementer not 0x41"
+arch=$(sh 'uname -m')
+if [ "$arch" = "x86_64" ]; then
+  bad_cpu=$(sh 'grep -ci -e QEMU -e KVM -e hypervisor /proc/cpuinfo')
+  [ "${bad_cpu:-1}" = "0" ] && pass "x86_64 /proc/cpuinfo free of QEMU/KVM/hypervisor" || fail "x86_64 /proc/cpuinfo leaks QEMU/KVM/hypervisor ($bad_cpu)"
+else
+  [ "$(sh 'grep -m1 implementer /proc/cpuinfo' | grep -o '0x41')" = "0x41" ] && pass "cpuinfo implementer 0x41" || fail "cpuinfo implementer not 0x41"
+fi
 # NOTE: pass each file through cat first; 'grep -c' over multiple files prints
 # 'file:count' per file which broke the old check (cosmetic false positive).
 n=$(sh 'cat /proc/cpuinfo /proc/version 2>/dev/null | grep -ic ranchu')
