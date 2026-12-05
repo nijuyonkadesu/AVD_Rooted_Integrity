@@ -17,6 +17,7 @@ set -euo pipefail
 KERNEL_DIR="${1:?need path to kernel source tree}"
 cd "${KERNEL_DIR}"
 
+TARGET_ARCH="${TARGET_ARCH:-arm64}"
 MARKER='AVD_SPOOF_INJECTED'
 
 # ============================================================================
@@ -75,14 +76,15 @@ PY
 fi
 
 # ============================================================================
-# 2. /proc/cpuinfo spoof (arm64)
+# 2. /proc/cpuinfo spoof
 # ============================================================================
-f=arch/arm64/kernel/cpuinfo.c
-if grep -q "${MARKER}" "$f"; then
-    echo "  - ${f}: already injected"
-else
-    echo "  - ${f}: injecting Tensor-G5 MIDR spoof"
-    python3 - "$f" <<'PY'
+if [[ "${TARGET_ARCH}" == "arm64" ]]; then
+    f=arch/arm64/kernel/cpuinfo.c
+    if grep -q "${MARKER}" "$f"; then
+        echo "  - ${f}: already injected"
+    else
+        echo "  - ${f}: injecting Tensor-G5 MIDR spoof"
+        python3 - "$f" <<'PY'
 import sys, re
 path = sys.argv[1]
 src = open(path).read()
@@ -130,6 +132,118 @@ src = re.sub(r'^\s*struct\s+cpuinfo_arm64\s*\*\s*cpuinfo\s*=\s*[^;]+;\s*\n', '\n
 
 open(path, 'w').write(src)
 PY
+    fi
+elif [[ "${TARGET_ARCH}" == "x86_64" ]]; then
+    f=arch/x86/kernel/cpu/proc.c
+    if grep -q "${MARKER}" "$f"; then
+        echo "  - ${f}: already injected"
+    else
+        echo "  - ${f}: injecting x86_64 /proc/cpuinfo anti-QEMU/hypervisor spoof"
+        python3 - "$f" <<'PY'
+import sys, re
+path = sys.argv[1]
+src = open(path).read()
+
+helper = r'''
+/* AVD_SPOOF_INJECTED: sanitize QEMU/KVM tells from x86 /proc/cpuinfo */
+static const char *avd_x86_model_name(const char *raw)
+{
+	if (!raw || !raw[0])
+		return "unknown";
+	if (strstr(raw, "QEMU") || strstr(raw, "KVM") || strstr(raw, "Android"))
+		return "Intel(R) Core(TM) i7-13700K";
+	return raw;
+}
+'''
+
+m = re.search(r'^static int show_cpuinfo\(struct seq_file \*m, void \*v\)\s*\{', src, re.M)
+assert m, "show_cpuinfo not found in " + path
+src = src[:m.start()] + helper + '\n' + src[m.start():]
+
+old_model = 'c->x86_model_id[0] ? c->x86_model_id : "unknown"'
+assert old_model in src, "x86_model_id expression not found in " + path
+src = src.replace(old_model, 'avd_x86_model_name(c->x86_model_id)', 1)
+
+old_flags = 'if (cpu_has(c, i) && x86_cap_flags[i] != NULL)'
+assert old_flags in src, "x86_cap_flags check not found in " + path
+src = src.replace(
+    old_flags,
+    'if (cpu_has(c, i) && x86_cap_flags[i] != NULL && strcmp(x86_cap_flags[i], "hypervisor") != 0)',
+    1,
+)
+
+open(path, 'w').write(src)
+PY
+    fi
+
+    # KernelSU-Next x86_64 build fixes (CONFIG_COMPAT=y from IA32_EMULATION and
+    # __must_check strncpy_from_user on x86):
+    ksud_h=drivers/kernelsu/runtime/ksud.h
+    if [[ -f "${ksud_h}" ]] && ! grep -q "${MARKER}" "${ksud_h}"; then
+        echo "  - ${ksud_h}: adding <linux/compat.h> for x86_64 CONFIG_COMPAT"
+        python3 - "${ksud_h}" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+anchor = '#include <asm/syscall.h>'
+assert anchor in src, "anchor not found in " + path
+src = src.replace(anchor, anchor + '\n#ifdef CONFIG_COMPAT\n#include <linux/compat.h> /* AVD_SPOOF_INJECTED */\n#endif', 1)
+open(path, 'w').write(src)
+PY
+    fi
+
+    sucompat_c=drivers/kernelsu/feature/sucompat.c
+    if [[ -f "${sucompat_c}" ]] && ! grep -q "${MARKER}" "${sucompat_c}"; then
+        echo "  - ${sucompat_c}: checking strncpy_from_user return value on x86_64"
+        python3 - "${sucompat_c}" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+old = '\tstrncpy_from_user(path, *filename_user, sizeof(path));'
+assert old in src, "strncpy_from_user line not found in " + path
+new = '\tif (strncpy_from_user(path, *filename_user, sizeof(path)) < 0) /* AVD_SPOOF_INJECTED */\n\t\treturn 0;'
+src = src.replace(old, new, 1)
+open(path, 'w').write(src)
+PY
+    fi
+
+    app_profile_c=drivers/kernelsu/policy/app_profile.c
+    if [[ -f "${app_profile_c}" ]] && ! grep -q "${MARKER}" "${app_profile_c}"; then
+        echo "  - ${app_profile_c}: using test_syscall_work(SECCOMP) for CONFIG_GENERIC_ENTRY on x86_64"
+        python3 - "${app_profile_c}" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+old = '\tif (likely(test_thread_flag(TIF_SECCOMP)))'
+assert old in src, "test_thread_flag(TIF_SECCOMP) not found in " + path
+new = (
+    '#if defined(CONFIG_GENERIC_ENTRY) && LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0) /* AVD_SPOOF_INJECTED */\n'
+    '\tif (likely(test_syscall_work(SECCOMP)))\n'
+    '#else\n'
+    '\tif (likely(test_thread_flag(TIF_SECCOMP)))\n'
+    '#endif'
+)
+src = src.replace(old, new, 1)
+open(path, 'w').write(src)
+PY
+    fi
+
+    selinux_hide_c=drivers/kernelsu/feature/selinux_hide.c
+    if [[ -f "${selinux_hide_c}" ]] && ! grep -q "${MARKER}" "${selinux_hide_c}"; then
+        echo "  - ${selinux_hide_c}: adding <linux/kallsyms.h> on x86_64"
+        python3 - "${selinux_hide_c}" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+anchor = '#include <linux/version.h>'
+assert anchor in src, "anchor not found in " + path
+src = src.replace(anchor, anchor + '\n#include <linux/kallsyms.h> /* AVD_SPOOF_INJECTED */', 1)
+open(path, 'w').write(src)
+PY
+    fi
+else
+    echo "ERROR: unsupported TARGET_ARCH='${TARGET_ARCH}' (expected arm64 or x86_64)" >&2
+    exit 1
 fi
 
 # ============================================================================

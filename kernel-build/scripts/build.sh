@@ -16,14 +16,35 @@ fi
 
 cd "${KERNEL_DIR}"
 
+TARGET_ARCH="${TARGET_ARCH:-arm64}"
+
 # With LLVM=1 LLVM_IAS=1 the kernel uses clang for compilation, integrated
-# assembler, ld.lld for linking, llvm-objcopy. CROSS_COMPILE is still set so
-# helpers that shell out to ${CROSS_COMPILE}gcc find aarch64-linux-gnu-gcc.
-export ARCH=arm64
-export CROSS_COMPILE=aarch64-linux-gnu-
+# assembler, ld.lld for linking, llvm-objcopy. CROSS_COMPILE is still set on
+# arm64 so helpers that shell out to ${CROSS_COMPILE}gcc find aarch64-linux-gnu-gcc.
+case "${TARGET_ARCH}" in
+    arm64)
+        export ARCH=arm64
+        export CROSS_COMPILE=aarch64-linux-gnu-
+        IMAGE_TARGETS=(Image Image.gz)
+        BOOT_DIR=arch/arm64/boot
+        BANNER_IMG=arch/arm64/boot/Image
+        ;;
+    x86_64)
+        export ARCH=x86_64
+        unset CROSS_COMPILE
+        IMAGE_TARGETS=(bzImage)
+        BOOT_DIR=arch/x86/boot
+        BANNER_IMG=vmlinux
+        ;;
+    *)
+        echo "ERROR: unsupported TARGET_ARCH='${TARGET_ARCH}' (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
 export LLVM=1
 export LLVM_IAS=1
-# ccache wraps via /usr/lib/ccache symlinks already on PATH
+# ccache wraps via /usr/lib/ccache symlinks when present on PATH
 export CC=clang
 export HOSTCC=clang
 export LD=ld.lld
@@ -67,12 +88,12 @@ CONFIG_DEFAULT_HOSTNAME="localhost"
 EOF
 make -j "${JOBS}" olddefconfig
 
-echo "==> Build (parallel jobs=${JOBS})"
-time make -j "${JOBS}" Image Image.gz
+echo "==> Build (${ARCH}, parallel jobs=${JOBS})"
+time make -j "${JOBS}" "${IMAGE_TARGETS[@]}"
 
 echo
 echo "==> Build complete"
-ls -la arch/arm64/boot/Image* | sed 's|^|    |'
+ls -la "${BOOT_DIR}"/*Image* 2>/dev/null | sed 's|^|    |' || true
 
 # Copy the kernel image out of the named-volume source tree into the host-
 # bind-mounted /work/out/ so avd-boot.sh on the host can find it. Do this
@@ -81,11 +102,12 @@ ls -la arch/arm64/boot/Image* | sed 's|^|    |'
 # right before we copied the output. Copy first, then the banner is decorative.
 OUTDIR="${ROOT}/out"
 mkdir -p "${OUTDIR}"
-cp -fv arch/arm64/boot/Image    "${OUTDIR}/Image"
-cp -fv arch/arm64/boot/Image.gz "${OUTDIR}/Image.gz"
+for img in "${IMAGE_TARGETS[@]}"; do
+    cp -fv "${BOOT_DIR}/${img}" "${OUTDIR}/${img}"
+done
 echo
 echo "==> Kernel images copied to host at: kernel-build/out/"
 
 echo
 echo "Kernel build version banner:"
-( strings arch/arm64/boot/Image || true ) | grep -m1 "Linux version" | sed 's|^|    |' || true
+( strings "${BANNER_IMG}" || true ) | grep -m1 "Linux version" | sed 's|^|    |' || true

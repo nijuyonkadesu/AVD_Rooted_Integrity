@@ -66,7 +66,27 @@ docker run --rm \
     -w /work kbuild ./scripts/build-all.sh
 ```
 
-Output (copied to the host bind mount): `out/Image` and `out/Image.gz`.
+Output (copied to the host bind mount): `out/Image` and `out/Image.gz` (default `arm64`).
+
+### Building for `x86_64` (Linux KVM AVDs)
+
+`TARGET_ARCH` defaults to `arm64`. To build an `x86_64` GKI 6.6 `bzImage`
+instead (preserving the original `arm64` pipeline unchanged):
+
+```bash
+# In Docker:
+docker run --rm -e TARGET_ARCH=x86_64 \
+    -v "$PWD":/work -v kbuild-sources:/work/sources \
+    -w /work kbuild ./scripts/build-all.sh
+
+# Or directly on a Linux host with clang-18 / lld / llvm installed:
+TARGET_ARCH=x86_64 ./scripts/build-all.sh
+```
+
+Output: `out/bzImage`. On `x86_64`, `customize-kernel.sh` keeps the `/proc/modules`
+filter, sanitizes `QEMU`/`KVM` model strings and hides the `hypervisor` flag in
+`arch/x86/kernel/cpu/proc.c`, and applies the KernelSU-Next `CONFIG_COMPAT` /
+`CONFIG_GENERIC_ENTRY` / `kallsyms` build fixes.
 
 > **Why the `kbuild-sources` named volume is required.** The AOSP kernel tree
 > contains files that differ only in case (e.g.
@@ -113,6 +133,28 @@ AVD=Pixel_9_Pro_XL KERNEL="$PWD/out/Image.gz" ../scripts/start_avd.sh
 It passes `-kernel out/Image.gz -no-snapshot-load -no-snapshot-save` to the
 emulator. The AVD's system/vendor/userdata stay exactly as they were — only the
 kernel changes.
+
+### Booting an `x86_64` AVD on Linux (with KVM)
+
+If you built `out/bzImage` with `TARGET_ARCH=x86_64`, pass `-kernel` pointing to
+`kernel-build/out/bzImage` alongside `-no-snapshot` (or `-no-snapshot-load
+-no-snapshot-save`) so the emulator performs a cold boot with your kernel:
+
+```bash
+"$HOME/Android/Sdk/emulator/emulator" \
+    -avd medium_phone_api35 \
+    -kernel /path/to/AVD_Rooted_Integrity/kernel-build/out/bzImage \
+    -no-window -no-audio \
+    -gpu swangle -feature -Vulkan \
+    -accel on -memory 4096 -cores 4 -port 5554 \
+    -no-snapshot
+```
+
+Ensure the AVD's `config.ini` has `hw.wifi.enabled = yes` and (if using
+`mac80211_hwsim` instead of `virtio_wifi`) `advancedFeatures.ini` matches
+`../device/avd-config/advancedFeatures.ini`. After booting, install the
+KernelSU-Next manager APK (`device/modules.md`) and verify `adb shell su -c id`
+returns `uid=0`.
 
 ## What to verify after boot
 
